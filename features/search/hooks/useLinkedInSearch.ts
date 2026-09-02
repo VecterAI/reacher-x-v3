@@ -8,6 +8,7 @@ import type { UnifiedPost } from "@/shared/lib/platforms/types";
 import { logger } from "@/shared/lib/logger";
 import { isLlmFilterDisabled } from "@/shared/lib/utils/featureFlags";
 import { generateRequestId } from "@/shared/lib/utils/request";
+import { DESCRIPTION_CONSTRAINTS } from "@/shared/lib/utils/validation";
 import { useWorkspaceProfile } from "@/shared/hooks/useWorkspaceProfile";
 import {
   getCachedLinkedInSearchResult,
@@ -137,7 +138,10 @@ export function useLinkedInSearch() {
         last.current = { q: trimmed, exact, cursor };
         try {
           const operation: ProgressOperation = cursor ? "loadMore" : "initial";
-          const disableFilter = isLlmFilterDisabled();
+          const disableFilter =
+            isLlmFilterDisabled() ||
+            (unifiedDescription?.trim().length || 0) <
+              DESCRIPTION_CONSTRAINTS.MIN_LENGTH;
           // Cache warm-path for initial searches (no progress upsert on cache hit)
           if (!cursor) {
             const cached = getCachedLinkedInSearchResult(trimmed, exact);

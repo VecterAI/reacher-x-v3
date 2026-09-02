@@ -14,6 +14,7 @@ import type { Tweet, Entities, User, Media } from "../features/threads/types";
 // Constants for API configuration
 const TWITTER_API_BASE_URL =
   "https://api.twitterapi.io/twitter/tweet/advanced_search";
+const SOCIAL_API_SEARCH_URL = "https://api.socialapi.me/twitter/search";
 const MAX_QUERY_LENGTH = QUERY_CHAR_LIMIT; // 512 per X recent search docs
 const REQUEST_TIMEOUT = 20000; // 20 seconds
 
@@ -107,6 +108,11 @@ interface TwitterApiResponse {
   tweets: TwitterApiTweet[];
   has_next_page: boolean;
   next_cursor: string;
+}
+
+interface SocialApiSearchResponse {
+  tweets?: Tweet[];
+  next_cursor?: string;
 }
 
 /**
@@ -954,11 +960,14 @@ export const searchTwitter = action({
         };
       }
 
-      // Get and validate API key (for real API calls)
+      // Prefer the legacy provider when configured, but fall back to the
+      // project's SocialAPI integration so keyword search works with the
+      // credentials used by the rest of ReacherX.
       const twitterApiKey = process.env.TWITTER_API_KEY;
-      if (!twitterApiKey) {
+      const socialApiKey = process.env.SOCIALAPI_API_KEY;
+      if (!twitterApiKey && !socialApiKey) {
         throw new Error(
-          "Twitter API key not configured. Please set TWITTER_API_KEY in your Convex environment variables."
+          "Twitter search is not configured. Set SOCIALAPI_API_KEY or TWITTER_API_KEY in your Convex environment variables."
         );
       }
 
@@ -979,21 +988,25 @@ export const searchTwitter = action({
       const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
 
       try {
-        // Build URL with cursor if provided
-        const url = new URL(TWITTER_API_BASE_URL);
-        url.searchParams.set("queryType", "Latest");
+        const useSocialApi = !twitterApiKey && !!socialApiKey;
+        const url = new URL(
+          useSocialApi ? SOCIAL_API_SEARCH_URL : TWITTER_API_BASE_URL
+        );
+        url.searchParams.set(useSocialApi ? "type" : "queryType", "Latest");
         url.searchParams.set("query", searchQuery);
-        if (cursor) {
-          url.searchParams.set("cursor", cursor);
-        }
+        if (cursor) url.searchParams.set("cursor", cursor);
 
-        // Call Twitter API with proper error handling
         const response = await fetch(url.toString(), {
           method: "GET",
-          headers: {
-            "X-API-Key": twitterApiKey,
-            "Content-Type": "application/json",
-          },
+          headers: useSocialApi
+            ? {
+                Authorization: `Bearer ${socialApiKey}`,
+                Accept: "application/json",
+              }
+            : {
+                "X-API-Key": twitterApiKey as string,
+                "Content-Type": "application/json",
+              },
           signal: controller.signal,
         });
 
@@ -1006,8 +1019,24 @@ export const searchTwitter = action({
           );
         }
 
-        const results = (await response.json()) as TwitterApiResponse;
-        const transformedResults = transformTwitterResponse(results);
+        const payload = await response.json();
+        const transformedResults = useSocialApi
+          ? (() => {
+              const results = payload as SocialApiSearchResponse;
+              const tweets = Array.isArray(results.tweets)
+                ? results.tweets.map((tweet) => ({
+                    ...tweet,
+                    text: tweet.text || tweet.full_text || "",
+                    full_text: tweet.full_text || tweet.text || "",
+                  }))
+                : [];
+              return {
+                tweets,
+                has_next_page: Boolean(results.next_cursor),
+                next_cursor: results.next_cursor || "",
+              };
+            })()
+          : transformTwitterResponse(payload as TwitterApiResponse);
 
         // New: server-side query gating
         const gatedTweets = transformedResults.tweets.filter((t) =>

@@ -6,6 +6,7 @@ import { useAction } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { useWorkspaceProfile } from "@/shared/hooks/useWorkspaceProfile";
 import { isLlmFilterDisabled } from "@/shared/lib/utils/featureFlags";
+import { DESCRIPTION_CONSTRAINTS } from "@/shared/lib/utils/validation";
 
 import { getCachedSearchResult } from "@/shared/lib/utils/searchCache";
 import type { SearchResult } from "./useTwitterSearch";
@@ -68,7 +69,12 @@ export function useOptimisticSearch() {
         };
 
         // Apply LLM filtering only when enabled and we have tweets; otherwise, cache raw.
-        if (!isLlmFilterDisabled() && transformedResults.tweets.length > 0) {
+        if (
+          !isLlmFilterDisabled() &&
+          (userDescription?.trim().length || 0) >=
+            DESCRIPTION_CONSTRAINTS.MIN_LENGTH &&
+          transformedResults.tweets.length > 0
+        ) {
           try {
             const filterResult = await filterTweetsAction({
               tweets: {

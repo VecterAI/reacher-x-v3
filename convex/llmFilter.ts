@@ -19,7 +19,10 @@ interface ProcessedTweet {
 }
 
 // Import shared validation and request utilities
-import { validateDescriptionForFiltering } from "../shared/lib/utils/validation";
+import {
+  DESCRIPTION_CONSTRAINTS,
+  validateDescriptionForFiltering,
+} from "../shared/lib/utils/validation";
 import { generateRequestId } from "../shared/lib/utils/request";
 import { createPromptSection } from "../shared/lib/utils/prompt";
 import { LLM_FILTER_THRESHOLD } from "./lib/llmFilterConfig";
@@ -41,21 +44,29 @@ export const filterTweetsWithLLM = action({
       // Validate user description with comprehensive logging
       const descriptionValidation =
         validateDescriptionForFiltering(userDescription);
-      // Enforce required description for filtering (64-512)
-      if (!userDescription || (userDescription?.trim().length || 0) < 64) {
-        logger.warn(
-          `[LLM_FILTER] ${requestId} - Missing or too short description; returning empty filtered set to avoid raw output`
+      // A description is optional. Without one, return the provider results
+      // unchanged instead of presenting an empty result set.
+      if (
+        !userDescription ||
+        (userDescription?.trim().length || 0) <
+          DESCRIPTION_CONSTRAINTS.MIN_LENGTH
+      ) {
+        logger.info(
+          `[LLM_FILTER] ${requestId} - Missing or too short description; returning unfiltered results`
         );
+        const unfilteredTweets = Array.isArray(tweets?.tweets)
+          ? tweets.tweets
+          : [];
         return {
           success: true,
           data: {
             ...tweets,
-            tweets: [],
+            tweets: unfilteredTweets,
             meta: {
               ...tweets.meta,
-              originalCount: (tweets.tweets || []).length || 0,
-              filteredCount: 0,
-              filterSummary: undefined,
+              originalCount: unfilteredTweets.length,
+              filteredCount: unfilteredTweets.length,
+              filterSummary: "Showing unfiltered results",
               processingTimeMs: Date.now() - startTime,
             },
           },

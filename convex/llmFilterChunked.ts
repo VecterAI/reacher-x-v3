@@ -6,7 +6,10 @@ import { generateObject } from "ai";
 import { z } from "zod";
 import { createLLMModel } from "./lib/llmConfig";
 import { logger } from "../shared/lib/logger";
-import { validateDescriptionForFiltering } from "../shared/lib/utils/validation";
+import {
+  DESCRIPTION_CONSTRAINTS,
+  validateDescriptionForFiltering,
+} from "../shared/lib/utils/validation";
 import { generateRequestId } from "../shared/lib/utils/request";
 import { createPromptSection } from "../shared/lib/utils/prompt";
 import { LLM_FILTER_THRESHOLD } from "./lib/llmFilterConfig";
@@ -71,7 +74,11 @@ export const filterTweetChunk = action({
       // Validate user description
       const descriptionValidation =
         validateDescriptionForFiltering(userDescription);
-      if (!userDescription || (userDescription?.trim().length || 0) < 64) {
+      if (
+        !userDescription ||
+        (userDescription?.trim().length || 0) <
+          DESCRIPTION_CONSTRAINTS.MIN_LENGTH
+      ) {
         logger.warn(
           `[CHUNK_FILTER] ${requestId} - No description, returning unfiltered`
         );
@@ -286,14 +293,17 @@ export const processChunkServer = internalAction({
       const descriptionValidation =
         validateDescriptionForFiltering(userDescription);
       if (!userDescription || (userDescription?.trim().length || 0) < 64) {
+        const unfilteredTweets = Array.isArray(tweets?.tweets)
+          ? tweets.tweets
+          : [];
         await ctx.runMutation(api.searchChunks.recordChunkResult, {
           keywordKey,
           operation,
           chunkSetId,
           chunkIndex,
-          tweets: [],
-          originalCount: tweets.tweets?.length || 0,
-          filteredCount: 0,
+          tweets: unfilteredTweets,
+          originalCount: unfilteredTweets.length,
+          filteredCount: unfilteredTweets.length,
         });
         return;
       }
@@ -363,14 +373,15 @@ export const processChunkServer = internalAction({
         });
       }
     } catch (error) {
+      const fallbackTweets = Array.isArray(tweets?.tweets) ? tweets.tweets : [];
       await ctx.runMutation(api.searchChunks.recordChunkResult, {
         keywordKey,
         operation,
         chunkSetId,
         chunkIndex,
-        tweets: tweets.tweets || [],
-        originalCount: tweets.tweets?.length || 0,
-        filteredCount: 0,
+        tweets: fallbackTweets,
+        originalCount: fallbackTweets.length,
+        filteredCount: fallbackTweets.length,
       });
       logger.error(`[CHUNK_FILTER] ${requestId} failed`, {
         chunkIndex,

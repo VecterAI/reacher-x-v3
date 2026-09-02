@@ -8,6 +8,7 @@ import { Tweet } from "@/features/threads/types";
 import { useWorkspaceProfile } from "@/shared/hooks/useWorkspaceProfile";
 import { generateRequestId } from "@/shared/lib/utils/request";
 import { isLlmFilterDisabled } from "@/shared/lib/utils/featureFlags";
+import { DESCRIPTION_CONSTRAINTS } from "@/shared/lib/utils/validation";
 import {
   getCachedSearchResult,
   cacheSearchResult,
@@ -392,6 +393,8 @@ export function useTwitterSearch() {
             // Apply LLM filtering when enabled and tweets exist; otherwise use raw
             const shouldApplyFilter =
               !isLlmFilterDisabled() &&
+              (userDescription?.trim().length || 0) >=
+                DESCRIPTION_CONSTRAINTS.MIN_LENGTH &&
               Array.isArray(transformedResults.tweets) &&
               transformedResults.tweets.length > 0;
 
