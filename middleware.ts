@@ -2,7 +2,7 @@ import { authkitMiddleware } from "@workos-inc/authkit-nextjs";
 import type { NextFetchEvent, NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
-const workosMiddleware = authkitMiddleware({
+const workosMiddlewareOptions = {
   middlewareAuth: {
     enabled: true,
     unauthenticatedPaths: [
@@ -31,7 +31,19 @@ const workosMiddleware = authkitMiddleware({
       "/post/:tweetId",
     ],
   },
-});
+};
+
+function runWorkosMiddleware(req: NextRequest, ev: NextFetchEvent) {
+  // Use the active host so authentication works on localhost, Vercel previews,
+  // and both production domains. Every resulting callback must also be allow-
+  // listed in the matching WorkOS environment.
+  const redirectUri = new URL("/callback", req.url).toString();
+
+  return authkitMiddleware({
+    ...workosMiddlewareOptions,
+    redirectUri,
+  })(req, ev);
+}
 
 export default async function middleware(req: NextRequest, ev: NextFetchEvent) {
   const { pathname } = req.nextUrl;
@@ -40,7 +52,7 @@ export default async function middleware(req: NextRequest, ev: NextFetchEvent) {
 
   // Skip gating for any API routes
   if (pathname.startsWith("/api")) {
-    const workosRes = await workosMiddleware(req, ev);
+    const workosRes = await runWorkosMiddleware(req, ev);
     return workosRes ?? NextResponse.next();
   }
 
@@ -48,14 +60,14 @@ export default async function middleware(req: NextRequest, ev: NextFetchEvent) {
   const isOnboardingRoute =
     pathname === "/onboarding" || pathname.startsWith("/onboarding/");
   if (isOnboardingRoute) {
-    const workosRes = await workosMiddleware(req, ev);
+    const workosRes = await runWorkosMiddleware(req, ev);
     return workosRes ?? NextResponse.next();
   }
 
   // Allow public landing pages (e.g., /home and its subroutes)
   const isLandingRoute = pathname === "/home" || pathname.startsWith("/home/");
   if (isLandingRoute) {
-    const workosRes = await workosMiddleware(req, ev);
+    const workosRes = await runWorkosMiddleware(req, ev);
     return workosRes ?? NextResponse.next();
   }
 
@@ -63,7 +75,7 @@ export default async function middleware(req: NextRequest, ev: NextFetchEvent) {
   const isAuthRoute =
     pathname === "/login" || pathname === "/callback" || pathname === "/logout";
   if (isAuthRoute) {
-    const workosRes = await workosMiddleware(req, ev);
+    const workosRes = await runWorkosMiddleware(req, ev);
     return workosRes ?? NextResponse.next();
   }
 
@@ -105,7 +117,7 @@ export default async function middleware(req: NextRequest, ev: NextFetchEvent) {
   }
 
   // Allowed: run WorkOS middleware and return its response (preserving cookie if needed)
-  const workosRes = await workosMiddleware(req, ev);
+  const workosRes = await runWorkosMiddleware(req, ev);
 
   // Helper: ensure we can set cookie on the outgoing response even if WorkOS
   // returned a plain Response instead of NextResponse. If so, clone with header.
