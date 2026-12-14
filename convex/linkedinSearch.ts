@@ -142,7 +142,11 @@ export const searchLinkedIn = action({
       if (typeof cursor === "number" && cursor > 0) {
         url.searchParams.set("start", String(cursor));
       }
-      url.searchParams.set("sortBy", effectiveSortBy);
+      // LinkdAPI currently returns posts: [] when sortBy=date_posted is passed.
+      // Omit sortBy for newest-first requests and sort returned posts by timestamp below.
+      if (effectiveSortBy === "relevance") {
+        url.searchParams.set("sortBy", effectiveSortBy);
+      }
 
       try {
         const res = await fetchWithRedirectAuth(url.toString(), {
@@ -203,6 +207,17 @@ export const searchLinkedIn = action({
     }
 
     const data = (await okResponse.json()) as LinkdApiResponse;
+    if (data && data.success === false) {
+      logger.error("[LINKEDIN_SEARCH] provider error", {
+        statusCode: data.statusCode,
+        message: data.message,
+      });
+      return {
+        success: false,
+        error: `LinkdAPI error: ${data.message || "Request failed"}`,
+      };
+    }
+
     const posts = data?.data?.posts ?? [];
     const start = data?.data?.start ?? 0;
     const count = data?.data?.count ?? posts.length;
@@ -239,6 +254,10 @@ export const searchLinkedIn = action({
         raw: p,
       };
     });
+
+    if (effectiveSortBy === "date_posted") {
+      unified.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    }
 
     logger.info("[LINKEDIN_SEARCH] success", {
       returned: unified.length,

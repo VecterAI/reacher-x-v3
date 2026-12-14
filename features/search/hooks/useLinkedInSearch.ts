@@ -234,7 +234,9 @@ export function useLinkedInSearch() {
             // Cache/store results
             try {
               if (!cursor) {
-                cacheLinkedInSearchResult(trimmed, exact, newPage);
+                if (newPage.posts.length > 0) {
+                  cacheLinkedInSearchResult(trimmed, exact, newPage);
+                }
               } else {
                 updateCachedLinkedInSearchResult(trimmed, exact, (prev) => {
                   if (!prev) return newPage;
@@ -329,7 +331,9 @@ export function useLinkedInSearch() {
             // Cache/store results
             try {
               if (!cursor) {
-                cacheLinkedInSearchResult(trimmed, exact, newPage);
+                if (newPage.posts.length > 0) {
+                  cacheLinkedInSearchResult(trimmed, exact, newPage);
+                }
               } else {
                 updateCachedLinkedInSearchResult(trimmed, exact, (prev) => {
                   if (!prev) return newPage;
